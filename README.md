@@ -63,3 +63,7 @@ docker compose logs mostro_lnd -f
 docker compose logs nostr_relay -f
 docker compose logs mostro -f
 ```
+
+## License
+
+This project is licensed under the [GNU General Public License v3.0](LICENSE).
