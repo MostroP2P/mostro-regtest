@@ -90,7 +90,7 @@ services:
     restart: unless-stopped
     healthcheck:
       <<: *healthcheck
-      test: ["CMD-SHELL", "nak relay nostr_relay:8080"]
+      test: ["CMD-SHELL", "echo '{}' | nak req -k 1 -l 1 ws://nostr_relay:8080"]
     expose:
       - 8080  # WS
     ports:
@@ -104,7 +104,7 @@ services:
     restart: unless-stopped
     healthcheck:
       <<: *healthcheck
-      test: ["CMD-SHELL", "nak req -k 38383 -a 724497f34e6c4f55f9aa90f5e9dcc326c76a9f2ed817b0f0eb940ee7218ac8d5 ws://nostr_relay:8080 | jq -r '.tags[][0]' | grep mostro_pubkey"]
+      test: ["CMD-SHELL", "echo '{}' | nak req -k 38385 -l 1 -a 724497f34e6c4f55f9aa90f5e9dcc326c76a9f2ed817b0f0eb940ee7218ac8d5 ws://nostr_relay:8080 | jq -r '.tags[][0]' | grep -qx mostro_version"]
     depends_on:
       mostro_lnd:
         condition: service_healthy

@@ -6,13 +6,11 @@ RUN apt-get update -y \
   && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # install mostrod
-RUN BIN_URL=$(curl -s https://api.github.com/repos/MostroP2P/mostro/releases/latest | grep -oP '"browser_download_url":\s*"\K[^"]+' | grep x86_64 | grep linux-musl) \
+RUN BIN_URL=$(curl -s https://api.github.com/repos/MostroP2P/mostro/releases/latest | grep -oP '"browser_download_url":\s*"\K[^"]+' | grep -E 'x86_64-unknown-linux-musl$') \
   && TMP_DIR=$(mktemp -d) \
   && cd $TMP_DIR \
   && curl -SLO $BIN_URL \
-  && tar -xzf ${BIN_URL##*/} \
-  && DIR_NAME=${BIN_URL##*mostro-} && DIR_NAME=${DIR_NAME%.tar.gz} \
-  && install $DIR_NAME/mostrod /usr/local/bin \
+  && install ${BIN_URL##*/} /usr/local/bin/mostrod \
   && cd - \
   && rm -rf $TMP_DIR
 
@@ -26,14 +24,14 @@ RUN apt-get update && \
     libssl-dev \
     && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
     && . $HOME/.cargo/env \
-    && git clone https://github.com/MostroP2P/mostro-cli.git \
+    && git clone --depth 1 --branch v0.17.1 https://github.com/MostroP2P/mostro-cli.git \
     && cd mostro-cli \
     && cargo build --release \
     && install target/release/mostro-cli /usr/local/bin \
     && cd .. \
     && rm -rf mostro-cli \
      # Install nak before cleanup
-    && BIN_URL=$(curl -s https://api.github.com/repos/fiatjaf/nak/releases/latest | grep -oP '"browser_download_url":\s*"\K[^"]+' | grep linux-amd64) \
+    && BIN_URL=$(curl -s https://api.github.com/repos/fiatjaf/nak/releases/latest | grep -oP '"browser_download_url":\s*"\K[^"]+' | grep -v nodb | grep -E 'linux-amd64$') \
     && TMP_DIR=$(mktemp -d) \
     && cd $TMP_DIR \
     && curl -SLO $BIN_URL \
@@ -51,7 +49,6 @@ COPY entrypoint.sh /entrypoint.sh
 RUN chmod a+x /entrypoint.sh
 
 COPY settings.toml /home/mostro/.mostro/settings.toml
-COPY empty.db /home/mostro/.mostro/mostro.db
 
 WORKDIR "/home/mostro"
 

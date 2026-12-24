@@ -11,7 +11,7 @@ RUN apt-get update -y \
   && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # install nak nostr tool
-RUN BIN_URL=$(curl -s https://api.github.com/repos/fiatjaf/nak/releases/latest | grep -oP '"browser_download_url":\s*"\K[^"]+' | grep linux-amd64) \
+RUN BIN_URL=$(curl -s https://api.github.com/repos/fiatjaf/nak/releases/latest | grep -oP '"browser_download_url":\s*"\K[^"]+' | grep -v nodb | grep -E 'linux-amd64$') \
   && TMP_DIR=$(mktemp -d) \
   && cd $TMP_DIR \
   && curl -SLO $BIN_URL \

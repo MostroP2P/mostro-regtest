@@ -16,8 +16,31 @@ lncli() {
 
 lightning_init() {
   lightning_sync
+  lightning_confirm_pending_channels
+  if lightning_channels_ready; then
+    info "channels already open, skipping funding"
+    return 0
+  fi
   lightning_fund
   lightning_open_channels
+}
+
+lightning_confirm_pending_channels() {
+  local lnd_service_name pending
+  for lnd_service_name in mostro_lnd alice_lnd bob_lnd; do
+    pending=$(lncli $lnd_service_name pendingchannels | jq -r '.pending_open_channels | length')
+    if [[ "$pending" != "0" ]]; then
+      info "$lnd_service_name has pending channels, mining blocks to confirm them"
+      bitcoin_cli -generate 6 > /dev/null
+      lnd_wait_for_channel $lnd_service_name
+    fi
+  done
+}
+
+lightning_channels_ready() {
+  lnd_has_channel mostro_lnd "$(lnd_node_pubkey alice_lnd)" \
+    && lnd_has_channel alice_lnd "$(lnd_node_pubkey bob_lnd)" \
+    && lnd_has_channel bob_lnd "$(lnd_node_pubkey mostro_lnd)"
 }
 
 lightning_sync() {
@@ -73,6 +96,13 @@ lnd_node_pubkey() {
   lncli $lnd_service_name getinfo | jq -r '.identity_pubkey'
 }
 
+lnd_has_channel() {
+  local lnd_service_name=$1 peer_pubkey=$2 count
+  count=$(lncli $lnd_service_name listchannels \
+    | jq -r --arg pk "$peer_pubkey" '[.channels[] | select(.remote_pubkey == $pk)] | length')
+  [[ "${count:-0}" -gt 0 ]]
+}
+
 lnd_open_channel() {
   local from_lnd_service_name=$1
   local to_service_name=$2
@@ -82,7 +112,17 @@ lnd_open_channel() {
   local channel_size=24000000 # 0.024 btc
   local balance_size=12000000 # 0.12 btc
 
-  lncli $from_lnd_service_name connect $to_service_pubkey@$to_service_name > /dev/null
+  lnd_wait_for_sync $from_lnd_service_name
+  lnd_wait_for_sync $to_service_name
+
+  if lnd_has_channel $from_lnd_service_name $to_service_pubkey; then
+    info "channel from $from_lnd_service_name to $to_service_name already exists"
+    return 0
+  fi
+
+  # Peers reconnect by themselves after a restart. openchannel still fails
+  # if the peer is really unreachable.
+  lncli $from_lnd_service_name connect $to_service_pubkey@$to_service_name > /dev/null 2>&1 || true
   info "open channel from $from_lnd_service_name to $to_service_name"
   lncli $from_lnd_service_name openchannel $to_service_pubkey $channel_size $balance_size > /dev/null
 

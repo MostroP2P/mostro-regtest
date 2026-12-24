@@ -115,11 +115,11 @@ function execute_info() {
   
   private_key=$(alice_identity_private_key)
   public_key=$(alice_identity_public_key)
-  printf -- "alice\n - mnemonic: $ALICE_MNEMONIC\n - private key: $private_key\n - public key: $public_key\n\n"
+  printf -- "alice\n - mnemonic: $ALICE_MNEMONIC\n - private key: $private_key\n - public key: $public_key\n - mostro-cli identity: $(mostro_cli_identity_pubkey alice)\n\n"
   
   private_key=$(bob_identity_private_key)
   public_key=$(bob_identity_public_key)
-  printf -- "bob\n - mnemonic: $BOB_MNEMONIC\n - private key: $private_key\n - public key: $public_key\n"
+  printf -- "bob\n - mnemonic: $BOB_MNEMONIC\n - private key: $private_key\n - public key: $public_key\n - mostro-cli identity: $(mostro_cli_identity_pubkey bob)\n"
 }
 
 function execute_private_key() {

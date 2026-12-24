@@ -38,6 +38,64 @@ Stop the regtest environment
 
 Use the public key to communicate with Regtest Mostro instance.
 
+# Using mostro-cli
+
+`./devenv mostro_cli` runs `mostro-cli` inside the `mostro` container,
+against the regtest mostrod and relay. Each user has its own identity
+store. Pick it with `MOSTRO_CLI_USER` (default: `default`; letters, digits,
+`_` and `-`) and create it once with `identity init`.
+`./devenv create_random_orders` does this for `alice` and `bob`. The stores
+live in the `mostro` volume, so they survive container recreation;
+`./devenv restart` removes them.
+
+```sh
+MOSTRO_CLI_USER=carol ./devenv mostro_cli identity init
+MOSTRO_CLI_USER=carol ./devenv mostro_cli order new --side sell --currency USD --fiat-amount 10 --sats 1000 --payment-method F2F --yes
+./devenv mostro_cli order list
+```
+
+These identities are created by `mostro-cli`. They are not derived from
+the mnemonics of the dev environment.
+
+# Troubleshooting
+
+Use `./devenv start` rather than `docker compose up`: it loads the `dev`
+wallet that `./devenv bitcoin_cli -generate` needs. It can be run again on an
+existing environment: it skips funding and channel opening when the three
+channels already exist.
+
+A regtest chain only advances when a block is mined. If the environment
+is left idle for several hours, its last block gets old and LND reports
+`synced_to_chain = false`. This has two visible effects:
+
+- `./devenv start` keeps printing `waiting for ... to sync...`.
+- After LND has been unsynced for 10 minutes, mostrod enters maintenance
+  mode and rejects new orders and takes with
+  `The node refused the request. (reason: maintenance_mode)`. Trades in
+  progress can still be released, canceled or disputed.
+
+The fix is to mine one block, from another terminal if `start` is waiting:
+
+```sh
+./devenv bitcoin_cli -generate 1
+```
+
+LND syncs within seconds and `./devenv start` continues. mostrod leaves
+maintenance mode only after LND has stayed synced for 5 minutes, so new
+orders can still be rejected for a few minutes after mining. Both delays
+are mostrod defaults (`[health].lnd_unsynced_fail_after = 600` and
+`lnd_resynced_clear_after = 300`).
+
+Regtest has no miners: a block exists only when you mine it. Lightning nodes
+use the chain to confirm channels and to know they are synced, so after a long
+idle period they can report `synced_to_chain: false` until a new block
+arrives. A new public channel is announced only after it is confirmed, so mine
+blocks after opening one (`./devenv bitcoin_cli -generate 6`). The
+`num_channels` value from `getnetworkinfo` can change from one reading to the
+next and differ between nodes. To check that a channel is ready, use
+`pendingchannels`, `listchannels` or `describegraph` instead; they were stable
+in testing.
+
 # Docker published ports:
 
 - bitcoind

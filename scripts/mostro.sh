@@ -18,10 +18,32 @@ readonly MOSTRO_TEST_FIAT_CODES=(VES PEN ARS USD)
 readonly MOSTRO_TEST_PAYMENT_METHODS=(F2F BANK_TRANSFER)
 
 mostro_cli() {
+  mostro_cli_as "${MOSTRO_CLI_USER:-default}" "$@"
+}
+
+mostro_cli_as() {
+  local user="$1"
+  shift
+  [[ "$user" =~ ^[A-Za-z0-9_-]+$ ]] \
+    || fatal "invalid mostro-cli user '$user' (allowed: letters, digits, _ and -)"
   local mostro_pubkey relay
   mostro_pubkey=$(mostro_identity_public_key)
   relay="ws://nostr_relay:8080"
-  docker_compose exec --user mostro mostro mostro-cli -m "$mostro_pubkey" -r "$relay" "$@"
+  docker_compose exec -T --user mostro -e "MCLI_DIR=/home/mostro/.mostro/mcli-${user}" mostro \
+    mostro-cli -m "$mostro_pubkey" -r "$relay" "$@"
+}
+
+mostro_cli_ensure_identity() {
+  local user="$1"
+  if ! mostro_cli_as "$user" identity show >/dev/null 2>&1; then
+    mostro_cli_as "$user" identity init
+  fi
+}
+
+mostro_cli_identity_pubkey() {
+  local key
+  key=$(mostro_cli_as "$1" identity show 2>/dev/null | grep -oE '[0-9a-f]{64}' | head -1 || true)
+  echo "${key:-not created yet (run ./devenv create_random_orders)}"
 }
 
 mostro_private_key_from_mnemonic_index() {
@@ -31,56 +53,35 @@ mostro_private_key_from_mnemonic_index() {
 }
 
 mostro_create_random_orders() {
-  info create random sell orders for alice
-  for i in 0 1 2; do
-    mostro_create_random_sell_order "$(alice_identity_private_key)"
-  done
-
-  info create random sell orders for bob
-  for i in 0 1 2; do
-    mostro_create_random_sell_order "$(bob_identity_private_key)"
+  local user
+  for user in alice bob; do
+    mostro_cli_ensure_identity "$user"
+    info "create random sell orders for $user"
+    for _ in 0 1 2; do
+      mostro_create_random_sell_order "$user"
+    done
   done
 }
 
 mostro_create_random_sell_order() {
-  local from_private_key="$1"
-
-  local kind="sell"
+  local user="$1"
 
   local fiat_codes_len=${#MOSTRO_TEST_FIAT_CODES[@]}
-  local fiat_code_index
-  fiat_code_index=$(($RANDOM % $fiat_codes_len))
-  local fiat_code="${MOSTRO_TEST_FIAT_CODES[$fiat_code_index]}"
-  
-  local fiat_amount=0
-  
-  local amount
-  amount=$(($RANDOM % 401 + 100))
-  # local is_range=$(($RANDOM % 2))
-  # local amount=0 min_amount=0 max_amount=0
-  # if [ $is_range -eq 1 ]; then
-    # min_amount=$(($RANDOM % 101 + 100))
-    # max_amount=$(($RANDOM % 201 + 300))
-  # else
-    # amount=$(($RANDOM % 401 + 100))
-  # fi
-
-  local premium
-  premium=$(($RANDOM % 5 + 1))
-
+  local fiat_code="${MOSTRO_TEST_FIAT_CODES[$((RANDOM % fiat_codes_len))]}"
 
   local payment_methods_len=${#MOSTRO_TEST_PAYMENT_METHODS[@]}
-  local payment_method_index
-  payment_method_index=$(($RANDOM % $payment_methods_len))
-  local payment_method="${MOSTRO_TEST_PAYMENT_METHODS[$payment_method_index]}"
+  local payment_method="${MOSTRO_TEST_PAYMENT_METHODS[$((RANDOM % payment_methods_len))]}"
 
-  mostro_cli -n "$from_private_key" neworder \
-    -k "$kind" \
-    -c "$fiat_code" \
-    -f "$fiat_amount" \
-    -a "$amount" \
-    -p "$premium" \
-    -m "$payment_method"
+  local fiat_amount=$((RANDOM % 46 + 5))
+  local sats=$((RANDOM % 401 + 100))
+
+  mostro_cli_as "$user" order new \
+    --side sell \
+    --currency "$fiat_code" \
+    --fiat-amount "$fiat_amount" \
+    --sats "$sats" \
+    --payment-method "$payment_method" \
+    --yes
 }
 
 mostro_identity_private_key() {
